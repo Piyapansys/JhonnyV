@@ -3,6 +3,7 @@ import jwt
 import uuid
 import os
 import pytz
+import requests
 from app.db import get_db_connection
 from app.config import Config
 
@@ -16,7 +17,7 @@ config = Config()
 
 def get_secret_key():
     # Try env var first, fallback to config.ini
-    return os.getenv('SECRET_KEY') or get_secret_key()
+    return os.getenv('SECRET_KEY') or config.get('AUTH', 'SECRET_KEY')
 
 class AuthModel:
     @classmethod
@@ -219,25 +220,40 @@ class AuthModel:
 
     @classmethod
     def login(cls, email, password):
-        """Authenticate a user and return tokens"""
-        # In a real system, you would verify password here
-        # For this implementation, we'll just check if user exists
+        """Authenticate a user via external auth API, then return app tokens"""
+        auth_api_url = os.getenv('AUTH_API_URL', 'http://10.41.97.111:64659')
+
+        # Step 1: Verify credentials against external auth API
+        try:
+            response = requests.post(
+                f"{auth_api_url}/auth/login",
+                json={"email": email, "password": password},
+                timeout=10
+            )
+        except requests.exceptions.ConnectionError:
+            raise Exception("Auth service is unreachable")
+        except requests.exceptions.Timeout:
+            raise Exception("Auth service timed out")
+
+        if response.status_code != 200:
+            # 401 or 422 = bad credentials
+            return None, None
+
+        # Step 2: Credentials valid — check user exists in our DB
         conn = get_db_connection()
         cursor = conn.cursor()
         try:
             cursor.execute("SELECT * FROM Johnny_user WHERE user_email = ?", (email,))
             user = cursor.fetchone()
-            
             if not user:
                 return None, None
-            
-            # Generate tokens
-            access_token, refresh_token = cls.generate_tokens(email)
-            
-            return access_token, refresh_token
         finally:
             cursor.close()
             conn.close()
+
+        # Step 3: Generate our own app tokens
+        access_token, refresh_token = cls.generate_tokens(email)
+        return access_token, refresh_token
 
     @classmethod
     def logout(cls, user_email):
