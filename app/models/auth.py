@@ -220,7 +220,7 @@ class AuthModel:
 
     @classmethod
     def login(cls, email, password):
-        """Authenticate a user via external auth API, then return app tokens"""
+        """Authenticate a user via external auth API, then return app tokens and user info"""
         auth_api_url = os.getenv('AUTH_API_URL', 'http://10.41.97.111:64659')
 
         # Step 1: Verify credentials against external auth API
@@ -237,7 +237,10 @@ class AuthModel:
 
         if response.status_code != 200:
             # 401 or 422 = bad credentials
-            return None, None
+            return None, None, None
+
+        ext_data = response.json()
+        display_name = ext_data.get('display_name', email)
 
         # Step 2: Credentials valid — check user exists in our DB
         conn = get_db_connection()
@@ -246,14 +249,14 @@ class AuthModel:
             cursor.execute("SELECT * FROM Johnny_user WHERE user_email = ?", (email,))
             user = cursor.fetchone()
             if not user:
-                return None, None
+                return None, None, None
         finally:
             cursor.close()
             conn.close()
 
         # Step 3: Generate our own app tokens
         access_token, refresh_token = cls.generate_tokens(email)
-        return access_token, refresh_token
+        return access_token, refresh_token, display_name
 
     @classmethod
     def logout(cls, user_email):

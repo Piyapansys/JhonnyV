@@ -24,7 +24,7 @@ class LoginResource(Resource):
             email = data.get('email')
             password = data.get('password')
             
-            access_token, refresh_token = AuthModel.login(email, password)
+            access_token, refresh_token, display_name = AuthModel.login(email, password)
             
             if not access_token or not refresh_token:
                 return {"message": "Invalid credentials"}, 401
@@ -32,7 +32,9 @@ class LoginResource(Resource):
             return {
                 "message": "Login successful",
                 "access_token": access_token,
-                "refresh_token": refresh_token
+                "refresh_token": refresh_token,
+                "name": display_name,
+                "email": email
             }, 200
         except Exception as e:
             return {"message": f"An error occurred: {str(e)}"}, 500
